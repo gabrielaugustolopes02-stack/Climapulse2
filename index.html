@@ -1,0 +1,579 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClimaPulse Campo — Aplicativo PWA</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .app-scroll::-webkit-scrollbar { width: 4px; }
+    .app-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    @keyframes slideDown {
+      from { transform: translateY(-16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-down { animation: slideDown 0.25s ease-out; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-900 min-h-screen flex flex-col items-center justify-center p-0 sm:p-4">
+
+  <!-- Discreet TCC Demo Bar (only visible outside/above the app frame for testing) -->
+  <div class="w-full max-w-[430px] mb-2 px-3 sm:px-0 pt-2 sm:pt-0 flex items-center justify-between gap-2 text-xs text-slate-400">
+    <div class="flex items-center gap-1.5">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="font-medium text-slate-300">ClimaPulse Campo • PWA</span>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button id="demo-trigger-alert" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold border border-slate-700 transition cursor-pointer flex items-center gap-1">
+        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+        <span>Simular Alerta</span>
+      </button>
+      <button id="demo-toggle-offline" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold border border-slate-700 transition cursor-pointer flex items-center gap-1">
+        <i data-lucide="wifi-off" class="w-3.5 h-3.5"></i>
+        <span id="demo-offline-label">Offline</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobile App Shell -->
+  <div class="w-full max-w-[430px] h-[100dvh] sm:h-[min(740px,calc(100vh-4rem))] bg-slate-50 sm:rounded-[2.5rem] sm:border-[4px] sm:border-slate-800 shadow-2xl overflow-hidden flex flex-col relative">
+
+    <!-- Top Push Notification Banner (Dynamic) -->
+    <div id="push-banner" class="hidden absolute top-10 left-3 right-3 z-50 bg-slate-900 text-white rounded-2xl p-3.5 shadow-2xl border border-slate-700 animate-slide-down">
+      <div class="flex items-start gap-3">
+        <div id="push-icon-wrap" class="w-9 h-9 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Novo Alerta • ClimaPulse</span>
+            <span class="text-[10px] text-slate-400">Agora</span>
+          </div>
+          <div id="push-title" class="text-xs font-bold text-white truncate mt-0.5"></div>
+          <div id="push-sub" class="text-[11px] text-slate-300 line-clamp-2 mt-0.5"></div>
+        </div>
+        <button id="push-close" type="button" class="text-slate-400 hover:text-white p-1 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- App Header -->
+    <header class="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white px-5 pt-4 pb-4 shrink-0">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center shadow">
+            <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+              <path d="M13 13l-2 3h4l-2 3"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="font-bold text-sm leading-tight">ClimaPulse Campo</h1>
+            <p class="text-[11px] text-slate-400">Consórcio Gestão Fauna</p>
+          </div>
+        </div>
+
+        <!-- Connection Pill -->
+        <div id="header-conn-pill" class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span>Online 4G</span>
+        </div>
+      </div>
+
+      <!-- Offline Queue Bar (if offline) -->
+      <div id="offline-bar" class="hidden mb-3 bg-amber-500 text-slate-950 rounded-xl px-3 py-2 text-xs font-bold flex items-center justify-between">
+        <span class="flex items-center gap-1.5"><i data-lucide="wifi-off" class="w-4 h-4"></i> Sem sinal — Modo Offline</span>
+        <span id="offline-queue-count" class="bg-slate-950/15 px-2 py-0.5 rounded-full text-[11px]">0 pendentes</span>
+      </div>
+
+      <!-- Hybrid Sector + GPS Location Card -->
+      <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="map-pin" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <span class="text-[11px] font-semibold text-slate-300 truncate">Setor de Trabalho Atual</span>
+          </div>
+          <button id="btn-gps-detect" type="button" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[11px] font-semibold text-cyan-300 flex items-center gap-1 transition cursor-pointer shrink-0">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+            <span id="gps-btn-text">GPS Auto</span>
+          </button>
+        </div>
+
+        <select id="sector-select" class="w-full bg-slate-900 text-white text-xs font-bold rounded-xl px-3 py-2.5 border border-slate-700 outline-none focus:ring-2 focus:ring-emerald-500">
+          <option value="Área A - Mata Ciliar">Área A — Mata Ciliar (Norte)</option>
+          <option value="Área B - Drenagem/Talude">Área B — Drenagem e Talude</option>
+          <option value="Área C - Base Operacional">Área C — Base Operacional</option>
+        </select>
+
+        <div id="gps-status-line" class="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+          <span class="flex items-center gap-1"><i data-lucide="navigation" class="w-3 h-3 text-emerald-400"></i> GPS: São Gonçalo do Rio Abaixo</span>
+          <span class="text-emerald-400 font-medium">Cerca ativa</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main id="app-main" class="flex-1 overflow-y-auto app-scroll p-4 space-y-3.5 pb-4">
+      <!-- Dynamic Content -->
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bg-white border-t border-slate-200 px-3 py-2 grid grid-cols-4 gap-1 shrink-0">
+      <button id="tab-home" type="button" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-emerald-700 bg-emerald-50 font-bold text-[11px] cursor-pointer">
+        <i data-lucide="bell-ring" class="w-4 h-4 mb-0.5"></i>
+        <span>Alertas</span>
+      </button>
+      <button id="tab-weather" type="button" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:text-slate-800 font-semibold text-[11px] cursor-pointer">
+        <i data-lucide="cloud-rain" class="w-4 h-4 mb-0.5"></i>
+        <span>Clima</span>
+      </button>
+      <button id="tab-protocols" type="button" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:text-slate-800 font-semibold text-[11px] cursor-pointer">
+        <i data-lucide="shield-check" class="w-4 h-4 mb-0.5"></i>
+        <span>Protocolos</span>
+      </button>
+      <button id="tab-sos" type="button" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:text-slate-800 font-semibold text-[11px] cursor-pointer">
+        <i data-lucide="phone-call" class="w-4 h-4 mb-0.5"></i>
+        <span>Apoio</span>
+      </button>
+    </nav>
+
+    <!-- Modal: Simulate Incoming Alert -->
+    <div id="sim-modal" class="hidden absolute inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+      <div class="bg-white rounded-3xl w-full p-5 shadow-2xl space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-900 text-sm">Simular Novo Alerta da Empresa</h3>
+          <button id="sim-close" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+        <form id="sim-form" class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nível do Risco</label>
+            <select id="sim-severity" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
+              <option value="critico">🔴 Crítico — Paralisar e Evacuar</option>
+              <option value="alerta">🟠 Alerta — Chuva Forte / Vento</option>
+              <option value="atencao">🟡 Atenção — Instabilidade</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Setor Atingido</label>
+            <select id="sim-sector" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
+              <option value="Área A - Mata Ciliar">Área A — Mata Ciliar (Norte)</option>
+              <option value="Área B - Drenagem/Talude">Área B — Drenagem e Talude</option>
+              <option value="Área C - Base Operacional">Área C — Base Operacional</option>
+              <option value="Todas as Áreas">Todas as Áreas</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Mensagem do Alerta</label>
+            <input id="sim-title" type="text" required value="Tempestade com raios próxima ao setor" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer">
+            Enviar Notificação para o App
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PROTOCOLS = {
+      critico: {
+        label: 'CRÍTICO',
+        pill: 'bg-red-100 text-red-800 border-red-200',
+        border: 'border-l-4 border-l-red-600',
+        bgSoft: 'bg-red-50',
+        steps: [
+          'Paralisar imediatamente todas as atividades em campo.',
+          'Afastar-se de taludes, áreas alagáveis e árvores altas.',
+          'Seguir para o Ponto de Encontro coberto do setor.',
+          'Confirmar segurança aqui no app (ou via Rádio Canal 04).'
+        ]
+      },
+      alerta: {
+        label: 'ALERTA',
+        pill: 'bg-amber-100 text-amber-800 border-amber-200',
+        border: 'border-l-4 border-l-amber-500',
+        bgSoft: 'bg-amber-50',
+        steps: [
+          'Suspender uso de equipamentos elétricos em área aberta.',
+          'Manter equipe agrupada próxima à viatura de apoio.',
+          'Acompanhar novas atualizações pelos próximos 30 min.'
+        ]
+      },
+      atencao: {
+        label: 'ATENÇÃO',
+        pill: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+        border: 'border-l-4 border-l-yellow-400',
+        bgSoft: 'bg-yellow-50',
+        steps: [
+          'Continuar atividades com atenção redobrada ao solo.',
+          'Verificar acesso rápido à capa de chuva e rádio.'
+        ]
+      }
+    };
+
+    const SECTOR_INFO = {
+      'Área A - Mata Ciliar': {
+        rain: '18 mm/h',
+        wind: '32 km/h',
+        risk: 'Moderado',
+        meetingPoint: 'Abrigo Container Norte (Trilha 02)',
+        coords: '-19.8231, -43.3684'
+      },
+      'Área B - Drenagem/Talude': {
+        rain: '42 mm/h',
+        wind: '54 km/h',
+        risk: 'Alto (Alagamento)',
+        meetingPoint: 'Estacionamento Superior — Portaria 2',
+        coords: '-19.8295, -43.3712'
+      },
+      'Área C - Base Operacional': {
+        rain: '12 mm/h',
+        wind: '25 km/h',
+        risk: 'Baixo',
+        meetingPoint: 'Refeitório Central — Estrutura Coberta',
+        coords: '-19.8180, -43.3610'
+      }
+    };
+
+    const state = {
+      tab: 'home',
+      sector: 'Área A - Mata Ciliar',
+      gpsActive: true,
+      isOffline: false,
+      offlineQueue: [],
+      alerts: [
+        {
+          id: 101,
+          severity: 'alerta',
+          sector: 'Área A - Mata Ciliar',
+          source: 'INMET',
+          title: 'Chuva forte e rajadas de vento nas próximas 2h',
+          detail: 'Acumulado previsto de 30mm na região norte de São Gonçalo do Rio Abaixo.',
+          time: '19:40',
+          confirmed: false,
+          queued: false
+        },
+        {
+          id: 102,
+          severity: 'critico',
+          sector: 'Área B - Drenagem/Talude',
+          source: 'CEMADEN',
+          title: 'Risco de enxurrada na área de drenagem',
+          detail: 'Nível do córrego subiu rápido na cabeceira. Evacuação preventiva imediata.',
+          time: '19:15',
+          confirmed: false,
+          queued: false
+        },
+        {
+          id: 103,
+          severity: 'atencao',
+          sector: 'Todas as Áreas',
+          source: 'SST Interno',
+          title: 'Solo encharcado em estradas vicinais',
+          detail: 'Redobrar atenção no deslocamento com viaturas 4x4.',
+          time: '17:50',
+          confirmed: true,
+          queued: false
+        }
+      ]
+    };
+
+    function nowHHMM() {
+      return new Date().toTimeString().slice(0, 5);
+    }
+
+    function showPushBanner(title, sub) {
+      const banner = document.getElementById('push-banner');
+      document.getElementById('push-title').textContent = title;
+      document.getElementById('push-sub').textContent = sub;
+      banner.classList.remove('hidden');
+      lucide.createIcons();
+      setTimeout(() => banner.classList.add('hidden'), 4500);
+    }
+
+    function updateHeaderUI() {
+      const pill = document.getElementById('header-conn-pill');
+      const offlineBar = document.getElementById('offline-bar');
+      const queueCount = document.getElementById('offline-queue-count');
+      const demoOfflineLabel = document.getElementById('demo-offline-label');
+
+      if (state.isOffline) {
+        pill.className = 'px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1.5';
+        pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>Offline</span>';
+        offlineBar.classList.remove('hidden');
+        queueCount.textContent = `${state.offlineQueue.length} pendente(s)`;
+        demoOfflineLabel.textContent = 'Reconectar';
+      } else {
+        pill.className = 'px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5';
+        pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Online 4G</span>';
+        offlineBar.classList.add('hidden');
+        demoOfflineLabel.textContent = 'Offline';
+      }
+
+      const gpsLine = document.getElementById('gps-status-line');
+      const info = SECTOR_INFO[state.sector];
+      if (state.gpsActive) {
+        gpsLine.innerHTML = `<span class="flex items-center gap-1"><i data-lucide="navigation" class="w-3 h-3 text-emerald-400"></i> GPS: ${info.coords}</span><span class="text-emerald-400 font-medium">Cerca ativa</span>`;
+      } else {
+        gpsLine.innerHTML = `<span class="flex items-center gap-1 text-slate-400"><i data-lucide="map" class="w-3 h-3"></i> Seleção manual de setor</span><span class="text-slate-400">GPS economizado</span>`;
+      }
+    }
+
+    function renderTabNav() {
+      const tabs = ['home', 'weather', 'protocols', 'sos'];
+      tabs.forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        if (t === state.tab) {
+          el.className = 'flex flex-col items-center justify-center py-1.5 rounded-xl text-emerald-700 bg-emerald-50 font-bold text-[11px] cursor-pointer';
+        } else {
+          el.className = 'flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 hover:text-slate-800 font-semibold text-[11px] cursor-pointer';
+        }
+      });
+    }
+
+    function renderMain() {
+      const main = document.getElementById('app-main');
+      const info = SECTOR_INFO[state.sector];
+
+      if (state.tab === 'home') {
+        const filtered = state.alerts.filter(a => a.sector === state.sector || a.sector === 'Todas as Áreas');
+        const pendingCount = filtered.filter(a => !a.confirmed && !a.queued).length;
+
+        let html = `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-semibold text-slate-500">Resumo do Setor</div>
+              <div class="text-sm font-bold text-slate-900">${pendingCount > 0 ? `${pendingCount} alerta(s) aguardando confirmação` : 'Tudo confirmado no setor'}</div>
+            </div>
+            <div class="w-9 h-9 rounded-xl ${pendingCount > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'} flex items-center justify-center font-extrabold text-sm">
+              ${pendingCount > 0 ? pendingCount : '✓'}
+            </div>
+          </div>
+        `;
+
+        html += filtered.map(a => {
+          const p = PROTOCOLS[a.severity];
+          let btnHtml = '';
+          if (a.confirmed) {
+            btnHtml = `<div class="mt-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Segurança Confirmada</div>`;
+          } else if (a.queued) {
+            btnHtml = `<div class="mt-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center justify-center gap-1.5"><i data-lucide="clock" class="w-4 h-4"></i> Salvo Offline (sincroniza ao voltar sinal)</div>`;
+          } else {
+            btnHtml = `<button type="button" data-confirm-id="${a.id}" class="btn-confirm mt-3 w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i> Confirmar Leitura / Estou Seguro</button>`;
+          }
+
+          return `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm ${p.border}">
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${p.pill}">${p.label}</span>
+                <span class="text-[11px] text-slate-400 font-medium">${a.source} • ${a.time}</span>
+              </div>
+              <h3 class="font-bold text-slate-900 text-sm leading-snug">${a.title}</h3>
+              <p class="text-xs text-slate-600 mt-1 leading-relaxed">${a.detail}</p>
+              <div class="mt-3 ${p.bgSoft} rounded-xl p-2.5 space-y-1">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-700">O que fazer agora:</div>
+                ${p.steps.map(s => `<div class="text-[11px] text-slate-800 flex items-start gap-1.5"><span class="font-bold">•</span><span>${s}</span></div>`).join('')}
+              </div>
+              ${btnHtml}
+            </div>
+          `;
+        }).join('');
+
+        main.innerHTML = html;
+      } else if (state.tab === 'weather') {
+        main.innerHTML = `
+          <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-4 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-[11px] text-slate-400">Condição Atual • ${state.sector}</div>
+                <div class="text-2xl font-extrabold mt-0.5">22°C • Chuva</div>
+              </div>
+              <i data-lucide="cloud-rain" class="w-10 h-10 text-cyan-400"></i>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/70 text-center">
+              <div><div class="text-[10px] text-slate-400">Chuva</div><div class="text-xs font-bold text-cyan-300">${info.rain}</div></div>
+              <div><div class="text-[10px] text-slate-400">Vento</div><div class="text-xs font-bold">${info.wind}</div></div>
+              <div><div class="text-[10px] text-slate-400">Risco</div><div class="text-xs font-bold text-amber-300">${info.risk}</div></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+            <h3 class="font-bold text-slate-900 text-xs uppercase tracking-wider">Previsão Próximas Horas (INMET)</h3>
+            <div class="flex items-center justify-between py-2 border-b border-slate-100 text-xs">
+              <span class="font-semibold text-slate-700">20:00</span>
+              <span class="text-slate-500">Chuva forte com rajadas</span>
+              <span class="font-bold text-amber-700">35 mm</span>
+            </div>
+            <div class="flex items-center justify-between py-2 border-b border-slate-100 text-xs">
+              <span class="font-semibold text-slate-700">21:00</span>
+              <span class="text-slate-500">Chuva moderada</span>
+              <span class="font-bold text-cyan-700">15 mm</span>
+            </div>
+            <div class="flex items-center justify-between py-2 text-xs">
+              <span class="font-semibold text-slate-700">22:00</span>
+              <span class="text-slate-500">Nublado / Garoa leve</span>
+              <span class="font-bold text-slate-600">3 mm</span>
+            </div>
+          </div>
+        `;
+      } else if (state.tab === 'protocols') {
+        main.innerHTML = `
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-xs text-emerald-900 font-medium flex items-center gap-2">
+            <i data-lucide="hard-drive" class="w-4 h-4 text-emerald-700 shrink-0"></i>
+            <span>Salvos no aparelho para consulta sem internet.</span>
+          </div>
+          ${Object.entries(PROTOCOLS).map(([k, p]) => `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm ${p.border}">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${p.pill}">NÍVEL ${p.label}</span>
+              <ul class="mt-2.5 space-y-1.5">
+                ${p.steps.map(s => `<li class="text-xs text-slate-700 flex items-start gap-2"><span class="text-slate-400">▸</span><span>${s}</span></li>`).join('')}
+              </ul>
+            </div>
+          `).join('')}
+        `;
+      } else {
+        main.innerHTML = `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Ponto de Encontro do Seu Setor</div>
+            <div class="text-sm font-bold text-slate-900">${info.meetingPoint}</div>
+            <div class="text-xs text-slate-500">Coordenadas offline: ${info.coords}</div>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+            <h3 class="font-bold text-slate-900 text-xs uppercase tracking-wider">Contatos Rápidos</h3>
+            <div class="flex justify-between items-center py-2 border-b border-slate-100 text-xs">
+              <span class="font-medium text-slate-700">Rádio Segurança do Trabalho</span>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">Canal 04</span>
+            </div>
+            <div class="flex justify-between items-center py-2 border-b border-slate-100 text-xs">
+              <span class="font-medium text-slate-700">Plantão Consórcio Fauna</span>
+              <span class="font-bold text-slate-900">(31) 99999-0000</span>
+            </div>
+            <div class="flex justify-between items-center py-2 border-b border-slate-100 text-xs">
+              <span class="font-medium text-slate-700">Defesa Civil</span>
+              <span class="font-bold text-amber-700">199</span>
+            </div>
+            <div class="flex justify-between items-center py-2 text-xs">
+              <span class="font-medium text-slate-700">Corpo de Bombeiros</span>
+              <span class="font-bold text-red-700">193</span>
+            </div>
+          </div>
+        `;
+      }
+
+      main.querySelectorAll('.btn-confirm').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = Number(btn.getAttribute('data-confirm-id'));
+          const item = state.alerts.find(a => a.id === id);
+          if (!item) return;
+          if (state.isOffline) {
+            item.queued = true;
+            if (!state.offlineQueue.includes(id)) state.offlineQueue.push(id);
+            showPushBanner('Salvo na fila offline', 'Será enviado ao gestor assim que o sinal voltar.');
+          } else {
+            item.confirmed = true;
+            item.queued = false;
+            showPushBanner('Confirmação enviada', 'O gestor já visualizou que você está seguro.');
+          }
+          renderApp();
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderApp() {
+      updateHeaderUI();
+      renderTabNav();
+      renderMain();
+    }
+
+    // Event Listeners
+    ['home', 'weather', 'protocols', 'sos'].forEach(t => {
+      document.getElementById(`tab-${t}`).addEventListener('click', () => {
+        state.tab = t;
+        renderApp();
+      });
+    });
+
+    document.getElementById('sector-select').addEventListener('change', (e) => {
+      state.sector = e.target.value;
+      renderApp();
+    });
+
+    document.getElementById('btn-gps-detect').addEventListener('click', () => {
+      state.gpsActive = true;
+      // Simulate geofence detecting Área B when clicked if currently on A, or A if on B
+      const next = state.sector === 'Área A - Mata Ciliar' ? 'Área B - Drenagem/Talude' : 'Área A - Mata Ciliar';
+      state.sector = next;
+      document.getElementById('sector-select').value = next;
+      showPushBanner('Localização GPS atualizada', `Cerca eletrônica detectou você em: ${next}`);
+      renderApp();
+    });
+
+    document.getElementById('demo-toggle-offline').addEventListener('click', () => {
+      state.isOffline = !state.isOffline;
+      if (!state.isOffline && state.offlineQueue.length > 0) {
+        state.offlineQueue.forEach(id => {
+          const a = state.alerts.find(item => item.id === id);
+          if (a) { a.confirmed = true; a.queued = false; }
+        });
+        state.offlineQueue = [];
+        showPushBanner('Sinal 4G restabelecido', 'Confirmações pendentes sincronizadas com o servidor!');
+      }
+      renderApp();
+    });
+
+    document.getElementById('demo-trigger-alert').addEventListener('click', () => {
+      document.getElementById('sim-modal').classList.remove('hidden');
+      lucide.createIcons();
+    });
+    document.getElementById('sim-close').addEventListener('click', () => {
+      document.getElementById('sim-modal').classList.add('hidden');
+    });
+    document.getElementById('push-close').addEventListener('click', () => {
+      document.getElementById('push-banner').classList.add('hidden');
+    });
+
+    document.getElementById('sim-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const severity = document.getElementById('sim-severity').value;
+      const sector = document.getElementById('sim-sector').value;
+      const title = document.getElementById('sim-title').value.trim();
+      if (!title) return;
+
+      state.alerts.unshift({
+        id: Date.now(),
+        severity,
+        sector,
+        source: 'Gestor SST',
+        title,
+        detail: `Comunicado direcionado para ${sector}. Siga o protocolo abaixo.`,
+        time: nowHHMM(),
+        confirmed: false,
+        queued: false
+      });
+
+      if (sector !== 'Todas as Áreas') {
+        state.sector = sector;
+        document.getElementById('sector-select').value = sector;
+      }
+
+      document.getElementById('sim-modal').classList.add('hidden');
+      state.tab = 'home';
+      renderApp();
+      showPushBanner(title, `${PROTOCOLS[severity].label} • ${sector}`);
+    });
+
+    renderApp();
+  </script>
+</body>
+</html>
